@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Emoji Merge Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;900&display=swap');
+
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            touch-action: none;
+            overflow: hidden;
+            background-color: #FFF1F2; /* Very light pink background */
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            background: linear-gradient(180deg, #FFF1F2 0%, #FECDD3 100%);
+        }
+
+        canvas {
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.2);
+            border-radius: 0 0 12px 12px;
+            background-color: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(4px);
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .score-board {
+            margin-top: 1rem;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 0.5rem 1.5rem;
+            border-radius: 9999px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            font-weight: 900;
+            color: #4B5563;
+            font-size: 1.5rem;
+            pointer-events: auto;
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        .next-fruit {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 0.5rem;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            pointer-events: auto;
+        }
+        
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.4);
+            backdrop-filter: blur(4px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            pointer-events: auto;
+        }
+
+        .modal {
+            background: white;
+            padding: 2rem;
+            border-radius: 1.5rem;
+            text-align: center;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+            max-width: 90%;
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #F43F5E 0%, #E11D48 100%);
+            color: white;
+            padding: 0.75rem 2rem;
+            border-radius: 9999px;
+            font-weight: bold;
+            font-size: 1.25rem;
+            margin-top: 1rem;
+            transition: transform 0.1s;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 4px 12px rgba(225, 29, 72, 0.4);
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* Line indicator */
+        .danger-line {
+            position: absolute;
+            top: 20%; /* Adjusted dynamically in JS */
+            left: 0;
+            width: 100%;
+            border-top: 2px dashed rgba(244, 63, 94, 0.5);
+            pointer-events: none;
+            display: none;
+        }
+        
+        .guide-line {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background-color: rgba(0,0,0,0.1);
+            pointer-events: none;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <!-- Dynamic Danger Line -->
+    <div id="dangerLine" class="danger-line"></div>
+    <div id="guideLine" class="guide-line"></div>
+
+    <div class="ui-layer">
+        <div class="score-board">
+            <span class="text-xs text-gray-400 uppercase tracking-wider">Score</span>
+            <span id="scoreDisplay">0</span>
+        </div>
+
+        <div class="next-fruit">
+            <div class="text-xs text-gray-400 mb-1">NEXT</div>
+            <div id="nextFruitDisplay" class="text-3xl">🍒</div>
+        </div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="startScreen" class="overlay">
+        <div class="modal">
+            <h1 class="text-4xl font-black text-gray-800 mb-2">Emoji Merge</h1>
+            <p class="text-gray-500 mb-6">フルーツを進化させて<br>スイカ🍉を目指そう！</p>
+            <button class="btn" onclick="startGame()">スタート</button>
+        </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameOverScreen" class="overlay hidden">
+        <div class="modal">
+            <h2 class="text-3xl font-bold text-gray-800 mb-2">Game Over</h2>
+            <p class="text-xl text-gray-600 mb-4">Score: <span id="finalScore">0</span></p>
+            <button class="btn" onclick="resetGame()">もう一度！</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Configuration ---
+    const FRUITS = [
+        { id: 0, emoji: '🍒', radius: 16, color: '#FF4D4D', score: 0 },
+        { id: 1, emoji: '🍓', radius: 24, color: '#FF8080', score: 2 },
+        { id: 2, emoji: '🍇', radius: 32, color: '#A366FF', score: 4 },
+        { id: 3, emoji: '🍊', radius: 38, color: '#FFB347', score: 8 },
+        { id: 4, emoji: '🥝', radius: 46, color: '#B4D960', score: 16 }, // Kiwi/Persimmon slot
+        { id: 5, emoji: '🍎', radius: 56, color: '#FF6B6B', score: 32 },
+        { id: 6, emoji: '🍑', radius: 66, color: '#FFCBA4', score: 64 },
+        { id: 7, emoji: '🍍', radius: 78, color: '#FFE066', score: 128 },
+        { id: 8, emoji: '🍈', radius: 92, color: '#98FB98', score: 256 },
+        { id: 9, emoji: '🍉', radius: 110, color: '#FF6B81', score: 512 },
+    ];
+
+    const GRAVITY = 0.5;
+    const FRICTION = 0.98; // Air resistance
+    const BOUNCE = 0.3; // Wall bounce
+    const GAME_WIDTH_RATIO = 0.95; // % of screen width on mobile
+    const MAX_WIDTH = 450; // Max pixels width
+    const DANGER_HEIGHT_PCT = 0.2; // Top 20% is danger zone
+
+    // --- State ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('scoreDisplay');
+    const finalScoreEl = document.getElementById('finalScore');
+    const nextFruitEl = document.getElementById('nextFruitDisplay');
+    const startScreen = document.getElementById('startScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const dangerLine = document.getElementById('dangerLine');
+    const guideLine = document.getElementById('guideLine');
+
+    let balls = [];
+    let particles = [];
+    let score = 0;
+    let isGameOver = false;
+    let isPlaying = false;
+    let nextFruitId = 0;
+    let currentDropperX = 0;
+    let containerWidth, containerHeight;
+    let gameOverTimer = 0;
+
+    // --- Audio System (Simple Synth) ---
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx;
+
+    function initAudio() {
+        if (!audioCtx) audioCtx = new AudioContext();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playMergeSound(level) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        
+        // Pitch increases with level
+        const baseFreq = 200;
+        osc.frequency.setValueAtTime(baseFreq + (level * 50), audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime((baseFreq + (level * 50)) * 2, audioCtx.currentTime + 0.1);
+        
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.15);
+    }
+
+    function playDropSound() {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.1);
+    }
+
+    // --- Classes ---
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x;
+            this.y = y;
+            this.vx = (Math.random() - 0.5) * 10;
+            this.vy = (Math.random() - 0.5) * 10;
+            this.life = 1.0;
+            this.color = color;
+            this.size = Math.random() * 5 + 2;
+        }
+
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.life -= 0.05;
+            this.size *= 0.9;
+        }
+
+        draw(ctx) {
+            ctx.globalAlpha = this.life;
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1.0;
+        }
+    }
+
+    class Ball {
+        constructor(x, y, typeId, isStatic = false) {
+            this.x = x;
+            this.y = y;
+            this.typeId = typeId;
+            const config = FRUITS[typeId];
+            this.radius = config.radius;
+            this.emoji = config.emoji;
+            this.color = config.color;
+            
+            this.vx = 0;
+            this.vy = 0;
+            this.mass = this.radius; // Heavier is bigger
+            this.isStatic = isStatic; // For the ball being held at top
+            this.isSettled = false;
+        }
+
+        update() {
+            if (this.isStatic) return;
+
+            // Gravity
+            this.vy += GRAVITY;
+            this.vx *= FRICTION;
+            this.vy *= FRICTION;
+
+            this.x += this.vx;
+            this.y += this.vy;
+
+            // Wall Collisions
+            if (this.x - this.radius < 0) {
+                this.x = this.radius;
+                this.vx *= -BOUNCE;
+            } else if (this.x + this.radius > canvas.width) {
+                this.x = canvas.width - this.radius;
+                this.vx *= -BOUNCE;
+            }
+
+            // Floor Collision
+            if (this.y + this.radius > canvas.height) {
+                this.y = canvas.height - this.radius;
+                this.vy *= -BOUNCE * 0.5; // More friction on floor
+            }
+        }
+
+        draw(ctx) {
+            // Draw Circle Background
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            // Add a little gradient/shadow for 3D effect
+            const gradient = ctx.createRadialGradient(
+                this.x - this.radius * 0.3, 
+                this.y - this.radius * 0.3, 
+                this.radius * 0.2, 
+                this.x, 
+                this.y, 
+                this.radius
+            );
+            gradient.addColorStop(0, '#FFFFFF');
+            gradient.addColorStop(0.3, this.color);
+            gradient.addColorStop(1, this.shadeColor(this.color, -30));
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            ctx.strokeStyle = "rgba(0,0,0,0.1)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Draw Emoji
+            ctx.font = `${this.radius * 1.2}px 'M PLUS Rounded 1c'`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            // Emoji needs slight vertical adjustment to look centered
+            ctx.fillStyle = "#000"; // Fallback
+            ctx.fillText(this.emoji, this.x, this.y + (this.radius * 0.15));
+        }
+
+        shadeColor(color, percent) {
+            var R = parseInt(color.substring(1,3),16);
+            var G = parseInt(color.substring(3,5),16);
+            var B = parseInt(color.substring(5,7),16);
+
+            R = parseInt(R * (100 + percent) / 100);
+            G = parseInt(G * (100 + percent) / 100);
+            B = parseInt(B * (100 + percent) / 100);
+
+            R = (R<255)?R:255;  
+            G = (G<255)?G:255;  
+            B = (B<255)?B:255;  
+
+            var RR = ((R.toString(16).length==1)?"0"+R.toString(16):R.toString(16));
+            var GG = ((G.toString(16).length==1)?"0"+G.toString(16):G.toString(16));
+            var BB = ((B.toString(16).length==1)?"0"+B.toString(16):B.toString(16));
+
+            return "#"+RR+GG+BB;
+        }
+    }
+
+    // --- Game Logic ---
+
+    let heldBall = null;
+    let canDrop = true;
+
+    function resize() {
+        const container = document.getElementById('game-container');
+        const maxWidth = Math.min(container.offsetWidth * GAME_WIDTH_RATIO, MAX_WIDTH);
+        
+        containerWidth = maxWidth;
+        containerHeight = container.offsetHeight * 0.85; // Leave space for bottom
+
+        canvas.width = containerWidth;
+        canvas.height = containerHeight;
+
+        // Position Danger Line
+        dangerLine.style.top = (containerHeight * DANGER_HEIGHT_PCT) + 'px';
+        dangerLine.style.width = containerWidth + 'px';
+        dangerLine.style.left = (container.offsetWidth - containerWidth) / 2 + 'px'; // Center it
+    }
+
+    function createHeldBall() {
+        // Only spawn up to Grape (index 3) initially
+        const type = nextFruitId;
+        nextFruitId = Math.floor(Math.random() * 4); // 0 to 3
+        nextFruitEl.innerText = FRUITS[nextFruitId].emoji;
+        
+        heldBall = new Ball(currentDropperX, 50, type, true);
+        canDrop = true;
+    }
+
+    function updatePhysics() {
+        // Sub-stepping for stability
+        const steps = 8;
+        for (let s = 0; s < steps; s++) {
+            balls.forEach(ball => ball.update());
+            resolveCollisions();
+        }
+        
+        // Check Game Over
+        checkGameOver();
+    }
+
+    function resolveCollisions() {
+        for (let i = 0; i < balls.length; i++) {
+            for (let j = i + 1; j < balls.length; j++) {
+                const b1 = balls[i];
+                const b2 = balls[j];
+
+                const dx = b2.x - b1.x;
+                const dy = b2.y - b1.y;
+                const distSq = dx * dx + dy * dy;
+                const minDist = b1.radius + b2.radius;
+
+                if (distSq < minDist * minDist) {
+                    const dist = Math.sqrt(distSq);
+                    
+                    // MERGE CHECK
+                    if (b1.typeId === b2.typeId && b1.typeId < FRUITS.length - 1) {
+                        mergeBalls(b1, b2, i, j);
+                        return; // Arrays changed, break this step
+                    }
+
+                    // Physics Resolution (Push apart)
+                    // Normal vector
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+
+                    // Overlap amount
+                    const overlap = minDist - dist;
+                    
+                    // Separate proportional to mass (simple version: 0.5 each)
+                    // Actually, let's keep it simple. Move away from each other.
+                    const force = overlap * 0.5; // 0.8 correction factor
+                    
+                    b1.x -= nx * force;
+                    b1.y -= ny * force;
+                    b2.x += nx * force;
+                    b2.y += ny * force;
+
+                    // Elastic Collision Impulse
+                    // Relative velocity
+                    const dvx = b2.vx - b1.vx;
+                    const dvy = b2.vy - b1.vy;
+                    const velAlongNormal = dvx * nx + dvy * ny;
+
+                    // Do not resolve if velocities are separating
+                    if (velAlongNormal > 0) continue;
+
+                    // Restitution (bounciness)
+                    const e = 0.2; // Low bounce for stacking
+
+                    // Impulse scalar
+                    let jVal = -(1 + e) * velAlongNormal;
+                    jVal /= (1 / b1.mass + 1 / b2.mass);
+
+                    // Apply impulse
+                    const impulseX = jVal * nx;
+                    const impulseY = jVal * ny;
+
+                    b1.vx -= (1 / b1.mass) * impulseX;
+                    b1.vy -= (1 / b1.mass) * impulseY;
+                    b2.vx += (1 / b2.mass) * impulseX;
+                    b2.vy += (1 / b2.mass) * impulseY;
+                }
+            }
+        }
+    }
+
+    function mergeBalls(b1, b2, i1, i2) {
+        // Calculate midpoint
+        const midX = (b1.x + b2.x) / 2;
+        const midY = (b1.y + b2.y) / 2;
+        const newType = b1.typeId + 1;
+
+        // Score
+        score += FRUITS[newType].score;
+        scoreEl.innerText = score;
+        
+        // Effects
+        createParticles(midX, midY, FRUITS[newType].color);
+        playMergeSound(newType);
+
+        // Remove old balls (sort indices descending to remove safely)
+        const indices = [i1, i2].sort((a, b) => b - a);
+        balls.splice(indices[0], 1);
+        balls.splice(indices[1], 1);
+
+        // Add new ball
+        const newBall = new Ball(midX, midY, newType);
+        // Add a little pop velocity
+        newBall.vy = -2;
+        balls.push(newBall);
+    }
+
+    function createParticles(x, y, color) {
+        for(let i=0; i<8; i++) {
+            particles.push(new Particle(x, y, color));
+        }
+    }
+
+    function checkGameOver() {
+        const dangerY = canvas.height * DANGER_HEIGHT_PCT;
+        let isOverLine = false;
+
+        // Check if any settled ball is above the line
+        // We give a grace period for falling balls
+        for (let b of balls) {
+            if (b.y - b.radius < dangerY && Math.abs(b.vy) < 0.2 && Math.abs(b.vx) < 0.2) {
+                isOverLine = true;
+                break;
+            }
+        }
+
+        if (isOverLine) {
+            gameOverTimer++;
+            dangerLine.style.borderTopColor = `rgba(244, 63, 94, ${Math.min(1, gameOverTimer/60)})`;
+            dangerLine.style.borderTopStyle = 'solid';
+            if (gameOverTimer > 120) { // 2 seconds above line
+                endGame();
+            }
+        } else {
+            gameOverTimer = 0;
+            dangerLine.style.borderTopColor = 'rgba(244, 63, 94, 0.5)';
+            dangerLine.style.borderTopStyle = 'dashed';
+        }
+    }
+
+    function updateParticles() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            particles[i].update();
+            if (particles[i].life <= 0) particles.splice(i, 1);
+        }
+    }
+
+    function loop() {
+        if (!isPlaying) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Danger Zone Hint
+        ctx.fillStyle = "rgba(255, 0, 0, 0.03)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height * DANGER_HEIGHT_PCT);
+
+        // Update
+        updatePhysics();
+        updateParticles();
+
+        // Draw Balls
+        balls.forEach(ball => ball.draw(ctx));
+
+        // Draw Held Ball
+        if (heldBall && canDrop) {
+            heldBall.x = currentDropperX;
+            // Guide Line logic
+            ctx.beginPath();
+            ctx.moveTo(heldBall.x, heldBall.y);
+            ctx.lineTo(heldBall.x, canvas.height);
+            ctx.strokeStyle = "rgba(0,0,0,0.1)";
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            heldBall.draw(ctx);
+        }
+
+        // Draw Particles
+        particles.forEach(p => p.draw(ctx));
+
+        requestAnimationFrame(loop);
+    }
+
+    // --- Input Handling ---
+
+    function handleInputMove(e) {
+        if (!isPlaying || !canDrop) return;
+        
+        let clientX;
+        if (e.touches) {
+            clientX = e.touches[0].clientX;
+        } else {
+            clientX = e.clientX;
+        }
+
+        const rect = canvas.getBoundingClientRect();
+        let x = clientX - rect.left;
+        
+        // Clamp
+        const margin = heldBall ? heldBall.radius : 20;
+        x = Math.max(margin, Math.min(canvas.width - margin, x));
+        
+        currentDropperX = x;
+    }
+
+    function handleInputClick(e) {
+        // Prevent default only if inside canvas to allow button clicks
+        if (e.target.tagName !== 'BUTTON') {
+             // e.preventDefault(); 
+        }
+
+        if (!isPlaying || !canDrop || !heldBall) return;
+        
+        // Prevent spamming
+        canDrop = false;
+        
+        const b = new Ball(currentDropperX, heldBall.radius + 10, heldBall.typeId);
+        balls.push(b);
+        playDropSound();
+
+        heldBall = null;
+
+        // Spawn next after delay
+        setTimeout(() => {
+            if (isPlaying) createHeldBall();
+        }, 600);
+    }
+
+    // --- Game Control ---
+
+    function startGame() {
+        initAudio();
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        dangerLine.style.display = 'block';
+        
+        score = 0;
+        scoreEl.innerText = '0';
+        balls = [];
+        particles = [];
+        isGameOver = false;
+        isPlaying = true;
+        
+        // Reset Dropper
+        currentDropperX = canvas.width / 2;
+        nextFruitId = 0;
+        
+        resize();
+        createHeldBall();
+        loop();
+    }
+
+    function endGame() {
+        isPlaying = false;
+        isGameOver = true;
+        finalScoreEl.innerText = score;
+        gameOverScreen.classList.remove('hidden');
+        dangerLine.style.display = 'none';
+    }
+
+    function resetGame() {
+        startGame();
+    }
+
+    // --- Events ---
+    window.addEventListener('resize', resize);
+    
+    // Mouse
+    window.addEventListener('mousemove', handleInputMove);
+    window.addEventListener('mousedown', handleInputClick);
+
+    // Touch
+    window.addEventListener('touchmove', (e) => {
+         e.preventDefault(); // Prevent scrolling
+         handleInputMove(e);
+    }, { passive: false });
+    
+    window.addEventListener('touchstart', (e) => {
+        // We only prevent default if touching canvas area roughly
+        if(e.target === canvas) e.preventDefault();
+        handleInputMove(e);
+    }, { passive: false });
+
+    window.addEventListener('touchend', (e) => {
+        handleInputClick(e);
+    });
+
+    // Initial Setup
+    window.onload = () => {
+        resize();
+        // Pre-render a frame just to show background
+        ctx.fillStyle = "#FFF1F2";
+        ctx.fillRect(0,0, canvas.width, canvas.height);
+    };
+
+</script>
+</body>
+</html>
